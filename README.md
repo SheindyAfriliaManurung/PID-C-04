@@ -65,9 +65,20 @@ python3 src/bridge.py \
 ```
 
 The Spark job reads `hospital.readings` and publishes 1-minute and 15-minute
-per-location aggregates to `hospital.aggregates`. It consumes alert-state
-events from `hospital.alerts` and publishes the distinct active-device count
-to `hospital.alert_device_kpi`.
+per-location aggregates to `hospital.aggregates`. It also detects medicine
+fridge excursions and publishes alert-state events to `hospital.alerts`. The
+same job consumes that topic and publishes the distinct active-device count to
+`hospital.alert_device_kpi`.
+
+Fridge compliance is 2-8 deg C inclusive. Temperatures from -20 deg C through
+20 deg C are considered physically plausible; plausible readings outside the
+compliance range start or continue an excursion. A Warning is emitted after
+more than 5 minutes of observed excursion, and a Critical alert after more
+than 30 minutes. Observation intervals longer than 5 minutes pause the
+observed-duration clock and do not count as recovery. A valid in-range reading
+records recovery. For example, 9.5 deg C is a valid excursion reading, while the
+simulator's -40 deg C fault is ignored by the detector. Excursion processing
+runs in 1-second Spark micro-batches.
 
 Start the services in this order: MQTT broker and Kafka, bridge, Spark job,
 then the simulator. The bridge and Spark process can run in separate terminals.
@@ -80,16 +91,24 @@ Alert-state messages use this JSON shape:
 {
   "device_id": "FRIDGE-001",
   "location_id": "PHARMACY-F1",
-  "timestamp": "2026-12-04T10:00:00+00:00",
-  "event_id": "alert-state-event-id",
-  "active": true
+  "timestamp": "2026-12-04T10:05:01+00:00",
+  "event_id": "excursion-warning-id",
+  "active": true,
+  "severity": "warning",
+  "episode_id": "excursion-episode-id",
+  "episode_started_at": "2026-12-04T10:00:00+00:00",
+  "episode_duration_seconds": 301.0,
+  "temperature_c": 1.5,
+  "source_event_id": "reading-event-id"
 }
 ```
 
-Emit `active: true` when a device enters an alert state and `active: false`
-when it recovers. Warning and Critical escalation events may both be active;
-the KPI counts each device only once. The state snapshot and Spark checkpoints
-are written locally and should not be committed.
+Warning and Critical events use `active: true`; recovery events use
+`active: false` and `severity: "recovery"`. Warning and Critical escalation
+events may both be active; the KPI counts each device only once. Excursion
+state is stored at `checkpoints/fridge-excursion-state.json` by default and can
+be changed with `--excursion-state-file`. The state snapshot and Spark
+checkpoints are local and should not be committed.
 
 Run Spark locally after Kafka is available:
 

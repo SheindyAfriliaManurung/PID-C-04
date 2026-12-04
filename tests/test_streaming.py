@@ -13,9 +13,12 @@ from src.streaming import (
     AlertDeviceTracker,
     aggregate_rows_for_kafka,
     build_windowed_aggregates,
+    parse_kafka_alerts,
     parse_kafka_readings,
+    publish_fridge_excursion_batch,
     publish_alert_kpi_batch,
 )
+from src.excursions import FridgeExcursionDetector
 
 
 class AlertDeviceTrackerTest(unittest.TestCase):
@@ -160,6 +163,85 @@ class AlertDeviceTrackerTest(unittest.TestCase):
         self.assertEqual(key, b"active-device-count")
         self.assertEqual(kpi["active_device_count"], 1)
         self.assertEqual(kpi["active_device_ids"], ["FRIDGE-001"])
+
+
+class FridgeExcursionKafkaPublishingTest(unittest.TestCase):
+    def test_publishes_warning_to_alerts_topic_using_kpi_compatible_contract(self):
+        class FakeFuture:
+            def get(self, timeout=None):
+                return None
+
+        class FakeProducer:
+            def __init__(self):
+                self.records = []
+
+            def send(self, topic, key, value):
+                self.records.append((topic, key, value))
+                return FakeFuture()
+
+        class FakeRow:
+            def __init__(self, values):
+                self.values = values
+
+            def asDict(self):
+                return self.values
+
+        class FakeBatch:
+            def collect(self):
+                return [
+                    FakeRow(
+                        {
+                            "device_id": "FRIDGE-001",
+                            "device_type": "medicine_fridge",
+                            "location_id": "PHARMACY-F1",
+                            "event_time": datetime(2026, 12, 4, 10, 0),
+                            "event_id": "reading-start",
+                            "temp_c": 1.5,
+                        }
+                    ),
+                    FakeRow(
+                        {
+                            "device_id": "FRIDGE-001",
+                            "device_type": "medicine_fridge",
+                            "location_id": "PHARMACY-F1",
+                            "event_time": datetime(2026, 12, 4, 10, 5),
+                            "event_id": "reading-at-five",
+                            "temp_c": 1.5,
+                        }
+                    ),
+                    FakeRow(
+                        {
+                            "device_id": "FRIDGE-001",
+                            "device_type": "medicine_fridge",
+                            "location_id": "PHARMACY-F1",
+                            "event_time": datetime(2026, 12, 4, 10, 5, 1),
+                            "event_id": "reading-warning",
+                            "temp_c": 1.5,
+                        }
+                    ),
+                ]
+
+        producer = FakeProducer()
+        publish_fridge_excursion_batch(
+            FakeBatch(),
+            1,
+            FridgeExcursionDetector(),
+            producer,
+            "hospital.alerts",
+        )
+
+        import json
+
+        topic, key, value = producer.records[0]
+        alert = json.loads(value)
+        self.assertEqual(topic, "hospital.alerts")
+        self.assertEqual(key, b"FRIDGE-001")
+        self.assertEqual(alert["device_id"], "FRIDGE-001")
+        self.assertEqual(alert["location_id"], "PHARMACY-F1")
+        self.assertEqual(alert["severity"], "warning")
+        self.assertTrue(alert["active"])
+        self.assertEqual(alert["episode_duration_seconds"], 301.0)
+        self.assertTrue(alert["event_id"])
 
 
 HAS_PYSPARK = (
@@ -314,6 +396,34 @@ class WindowedAggregationTest(unittest.TestCase):
         self.assertEqual(reading.device_id, "FRIDGE-001")
         self.assertEqual(reading.location_id, "PHARMACY-F1")
         self.assertEqual(reading.temp_c, 4.0)
+
+    def test_cold_chain_alert_payload_is_accepted_by_kpi_stream(self):
+        import json
+        from pyspark.sql.types import BinaryType, StructField, StructType
+
+        payload = json.dumps(
+            {
+                "device_id": "FRIDGE-001",
+                "location_id": "PHARMACY-F1",
+                "timestamp": "2026-12-04T10:05:01+00:00",
+                "event_id": "excursion-warning-id",
+                "active": True,
+                "severity": "warning",
+                "episode_id": "excursion-episode-id",
+                "episode_duration_seconds": 301.0,
+            }
+        ).encode("utf-8")
+        kafka_messages = self.spark.createDataFrame(
+            [(payload,)],
+            StructType([StructField("value", BinaryType(), False)]),
+        )
+
+        alert = parse_kafka_alerts(kafka_messages).first()
+
+        self.assertEqual(alert.device_id, "FRIDGE-001")
+        self.assertEqual(alert.location_id, "PHARMACY-F1")
+        self.assertEqual(alert.event_id, "excursion-warning-id")
+        self.assertTrue(alert.active)
 
     def test_aggregate_output_is_serialized_for_dashboard_topic(self):
         import json
