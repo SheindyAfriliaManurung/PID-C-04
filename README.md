@@ -15,8 +15,12 @@ Each payload contains `device_id`, `device_type`, `location_id`, `timestamp`,
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
+python3 -m pip install --upgrade pip setuptools
 python3 -m pip install -r requirements.txt
 ```
+
+Spark requires Java 17 and a Python version supported by the selected PySpark
+release.
 
 ## Run
 
@@ -46,6 +50,57 @@ mosquitto -v -p 1883
 ## MQTT topics
 
 Readings use `hospital/<device_type>/<location_id>`.
+
+## MQTT-to-Kafka bridge and Spark streaming
+
+The bridge forwards MQTT payload bytes unchanged to `hospital.readings`, using
+`device_id` as the Kafka key and retaining the original MQTT topic in a Kafka
+header. Start it after the MQTT broker and Kafka are available:
+
+```bash
+python3 src/bridge.py \
+  --mqtt-host localhost \
+  --mqtt-port 1883 \
+  --kafka-bootstrap-servers localhost:9092
+```
+
+The Spark job reads `hospital.readings` and publishes 1-minute and 15-minute
+per-location aggregates to `hospital.aggregates`. It consumes alert-state
+events from `hospital.alerts` and publishes the distinct active-device count
+to `hospital.alert_device_kpi`.
+
+Start the services in this order: MQTT broker and Kafka, bridge, Spark job,
+then the simulator. The bridge and Spark process can run in separate terminals.
+The Spark process requires Java and downloads the Kafka connector matching the
+installed PySpark version from Maven.
+
+Alert-state messages use this JSON shape:
+
+```json
+{
+  "device_id": "FRIDGE-001",
+  "location_id": "PHARMACY-F1",
+  "timestamp": "2026-12-04T10:00:00+00:00",
+  "event_id": "alert-state-event-id",
+  "active": true
+}
+```
+
+Emit `active: true` when a device enters an alert state and `active: false`
+when it recovers. Warning and Critical escalation events may both be active;
+the KPI counts each device only once. The state snapshot and Spark checkpoints
+are written locally and should not be committed.
+
+Run Spark locally after Kafka is available:
+
+```bash
+python3 src/streaming.py \
+  --kafka-bootstrap-servers localhost:9092 \
+  --spark-master 'local[*]'
+```
+
+Spark Structured Streaming requires Java. The Spark Kafka connector matching
+the installed PySpark version is resolved from Maven when the Spark job starts.
 
 ## Tests
 
