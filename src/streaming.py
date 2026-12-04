@@ -9,6 +9,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+if __package__:
+    from .excursions import FridgeExcursionDetector
+else:
+    from excursions import FridgeExcursionDetector
+
 
 def build_windowed_aggregates(readings: Any, window_minutes: int) -> Any:
     if window_minutes not in (1, 15):
@@ -300,6 +305,34 @@ def publish_alert_kpi_batch(
     ).get(timeout=10)
 
 
+def publish_fridge_excursion_batch(
+    batch: Any,
+    _batch_id: int,
+    detector: FridgeExcursionDetector,
+    producer: Any,
+    output_topic: str,
+) -> None:
+    readings = [row.asDict() for row in batch.collect()]
+    if any(reading.get("event_time") is None for reading in readings):
+        raise ValueError("Fridge reading event_time could not be parsed")
+    readings.sort(
+        key=lambda reading: (
+            reading["event_time"],
+            reading["device_id"],
+            reading["event_id"],
+        )
+    )
+
+    for reading in readings:
+        for alert in detector.process_reading(reading):
+            producer.send(
+                output_topic,
+                key=alert["device_id"].encode("utf-8"),
+                value=json.dumps(alert, separators=(",", ":")).encode("utf-8"),
+            ).get(timeout=10)
+    detector.save_state()
+
+
 def create_spark_session(master: str, app_name: str) -> Any:
     from pyspark.sql import SparkSession
     import pyspark
@@ -328,6 +361,7 @@ def start_streaming_pipeline(
     alerts_topic: str = "hospital.alerts",
     aggregates_topic: str = "hospital.aggregates",
     alert_kpi_topic: str = "hospital.alert_device_kpi",
+    excursion_state_file: str | Path = "checkpoints/fridge-excursion-state.json",
 ) -> list[Any]:
     checkpoint_path = Path(checkpoint_dir)
     queries = []
@@ -356,6 +390,40 @@ def start_streaming_pipeline(
             .start()
         )
         queries.append(query)
+
+    fridge_readings_kafka = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", kafka_bootstrap_servers)
+        .option("subscribe", readings_topic)
+        .option("startingOffsets", "latest")
+        .load()
+    )
+    fridge_readings = (
+        parse_kafka_readings(fridge_readings_kafka)
+        .filter("device_type = 'medicine_fridge'")
+        .withWatermark("event_time", "30 minutes")
+        .dropDuplicatesWithinWatermark(["event_id"])
+    )
+    excursion_detector = FridgeExcursionDetector(excursion_state_file)
+    excursion_query = (
+        fridge_readings.writeStream.outputMode("append")
+        .foreachBatch(
+            lambda batch, batch_id: publish_fridge_excursion_batch(
+                batch,
+                batch_id,
+                excursion_detector,
+                producer,
+                alerts_topic,
+            )
+        )
+        .option(
+            "checkpointLocation",
+            str(checkpoint_path / "fridge-excursion-alerts"),
+        )
+        .trigger(processingTime="1 second")
+        .start()
+    )
+    queries.append(excursion_query)
 
     alerts_kafka = (
         spark.readStream.format("kafka")
@@ -409,6 +477,10 @@ def parse_args() -> argparse.Namespace:
         "--alert-state-file",
         default="checkpoints/alert-device-state.json",
     )
+    parser.add_argument(
+        "--excursion-state-file",
+        default="checkpoints/fridge-excursion-state.json",
+    )
     return parser.parse_args()
 
 
@@ -435,6 +507,7 @@ def main() -> None:
             alerts_topic=args.alerts_topic,
             aggregates_topic=args.aggregates_topic,
             alert_kpi_topic=args.alert_kpi_topic,
+            excursion_state_file=args.excursion_state_file,
         )
         spark.streams.awaitAnyTermination()
     finally:
