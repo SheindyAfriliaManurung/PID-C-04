@@ -1,0 +1,1 @@
+"""Hospital telemetry simulator package."""
