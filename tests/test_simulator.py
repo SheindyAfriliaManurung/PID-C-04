@@ -60,7 +60,10 @@ class HospitalSimulatorTest(unittest.TestCase):
             fault_rates=FaultCounts(null_temp_c=1.0)
         )
         implausible_simulator = HospitalSimulator(
-            fault_rates=FaultCounts(implausible_temp_c=1.0)
+            fault_rates=FaultCounts(
+                null_temp_c=0.0,
+                implausible_temp_c=1.0,
+            )
         )
         device = next(
             device
