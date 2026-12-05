@@ -2,3 +2,8 @@
 __pycache__/
 *.py[cod]
 checkpoints/
+
+# Konfigurasi dan data lokal (Docker)
+.env
+data/
+volumes/
