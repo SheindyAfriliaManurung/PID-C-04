@@ -44,6 +44,7 @@ class HospitalSimulatorTest(unittest.TestCase):
         self.assertIn("timestamp", payload)
         self.assertIn("data", payload)
         self.assertIn("event_id", payload)
+        self.assertIn("fault_injected", payload)
 
     def test_duplicate_delivery_keeps_event_id_and_has_transmission_id(self):
         simulator = HospitalSimulator(fault_rates=FaultCounts())
@@ -111,6 +112,11 @@ class HospitalSimulatorTest(unittest.TestCase):
         self.assertEqual(len(deliveries), 2)
         self.assertEqual(deliveries[0]["event_id"], deliveries[1]["event_id"])
         self.assertNotEqual(deliveries[0]["delivery_id"], deliveries[1]["delivery_id"])
+        self.assertIn("duplicate_delivery", deliveries[0]["fault_injected"])
+        self.assertEqual(
+            deliveries[0]["fault_injected"],
+            deliveries[1]["fault_injected"],
+        )
 
 
 if __name__ == "__main__":
