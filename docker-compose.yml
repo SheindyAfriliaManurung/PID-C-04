@@ -63,6 +63,27 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     restart: unless-stopped
 
+  airflow:
+    image: apache/airflow:2.10.5
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+    command: bash -c "airflow scheduler & exec airflow webserver"
+    volumes:
+      - airflow_data:/opt/airflow/db
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    depends_on:
+      - postgres
+      - mysql
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:11.3.0
     environment:
@@ -78,4 +99,5 @@ volumes:
   mongo_data:
   mysql_data:
   postgres_data:
+  airflow_data:
   grafana_data:
