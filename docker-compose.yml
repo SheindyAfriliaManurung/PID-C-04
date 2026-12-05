@@ -39,26 +39,6 @@ services:
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 1 --replication-factor 1
         done
 
-  spark:
-    build:
-      context: .
-      dockerfile: docker/spark/Dockerfile
-    command: >
-      python src/streaming.py
-      --kafka-bootstrap-servers kafka:9092
-      --checkpoint-dir /app/checkpoints
-      --alert-state-file /app/checkpoints/alert-device-state.json
-      --excursion-state-file /app/checkpoints/fridge-excursion-state.json
-    volumes:
-      - ./src:/app/src:ro
-      - spark_checkpoints:/app/checkpoints
-      - spark_ivy:/root/.ivy2
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-    mem_limit: 2g
-    restart: unless-stopped
-
   bridge:
     build:
       context: .
@@ -92,6 +72,47 @@ services:
       - bridge
     restart: unless-stopped
 
+  spark:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    command: >
+      python src/streaming.py
+      --kafka-bootstrap-servers kafka:9092
+      --checkpoint-dir /app/checkpoints
+      --alert-state-file /app/checkpoints/alert-device-state.json
+      --excursion-state-file /app/checkpoints/fridge-excursion-state.json
+    volumes:
+      - ./src:/app/src:ro
+      - spark_checkpoints:/app/checkpoints
+      - spark_ivy:/root/.ivy2
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    mem_limit: 2g
+    restart: unless-stopped
+
+  mongodb-sink:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    command: python -m src.mongodb_sink
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_HOST: mongodb
+      MONGO_PORT: "27017"
+      MONGO_USER: ${MONGO_USER:-admin}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-admin}
+      MONGO_DB: ${MONGO_DB:-hospital_raw}
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_started
+    restart: unless-stopped
+
   mongodb:
     image: mongo:7
     environment:
@@ -113,6 +134,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hospital}
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     restart: unless-stopped
@@ -125,29 +147,47 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-warehouse}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./sql/postgres_init.sql:/docker-entrypoint-initdb.d/001_warehouse.sql:ro
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     restart: unless-stopped
 
   airflow:
-    image: apache/airflow:2.10.5
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       _AIRFLOW_DB_MIGRATE: "true"
       _AIRFLOW_WWW_USER_CREATE: "true"
       _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
       _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hospital_master}
+      MYSQL_USER: ${MYSQL_USER:-hospital}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hospital}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-warehouse}
+      POSTGRES_USER: ${POSTGRES_USER:-warehouse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-warehouse}
+      MONGO_HOST: mongodb
+      MONGO_PORT: "27017"
+      MONGO_USER: ${MONGO_USER:-admin}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-admin}
+      MONGO_DB: ${MONGO_DB:-hospital_raw}
     command: bash -c "airflow scheduler & exec airflow webserver"
     volumes:
       - airflow_data:/opt/airflow/db
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
+      - ./src:/opt/airflow/project/src:ro
     ports:
       - "${AIRFLOW_PORT:-8080}:8080"
     depends_on:
       - postgres
       - mysql
+      - mongodb
     restart: unless-stopped
 
   grafana:
