@@ -59,6 +59,39 @@ services:
     mem_limit: 2g
     restart: unless-stopped
 
+  bridge:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    command: >
+      python src/bridge.py
+      --mqtt-host mosquitto
+      --mqtt-port 1883
+      --kafka-bootstrap-servers kafka:9092
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      mosquitto:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  simulator:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    command: >
+      python src/simulator.py
+      --broker mosquitto
+      --port 1883
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      - mosquitto
+      - bridge
+    restart: unless-stopped
+
   mongodb:
     image: mongo:7
     environment:
