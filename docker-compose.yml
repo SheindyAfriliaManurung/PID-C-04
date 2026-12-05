@@ -26,6 +26,39 @@ services:
       - "${KAFKA_PORT:-9092}:9094"
     restart: unless-stopped
 
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      - kafka
+    restart: "no"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list > /dev/null 2>&1; do sleep 2; done
+        for t in hospital.readings hospital.alerts hospital.aggregates hospital.alert_device_kpi; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 1 --replication-factor 1
+        done
+
+  spark:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    command: >
+      python src/streaming.py
+      --kafka-bootstrap-servers kafka:9092
+      --checkpoint-dir /app/checkpoints
+      --alert-state-file /app/checkpoints/alert-device-state.json
+      --excursion-state-file /app/checkpoints/fridge-excursion-state.json
+    volumes:
+      - ./src:/app/src:ro
+      - spark_checkpoints:/app/checkpoints
+      - spark_ivy:/root/.ivy2
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    mem_limit: 2g
+    restart: unless-stopped
+
   mongodb:
     image: mongo:7
     environment:
@@ -101,3 +134,5 @@ volumes:
   postgres_data:
   airflow_data:
   grafana_data:
+  spark_checkpoints:
+  spark_ivy:
