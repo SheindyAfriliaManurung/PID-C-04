@@ -8,7 +8,8 @@ The simulator in `src/simulator.py` generates 20 hospital devices:
 
 It publishes one reading per device approximately once per second to MQTT.
 Each payload contains `device_id`, `device_type`, `location_id`, `timestamp`,
-`event_id`, `delivery_id`, and `data`.
+`event_id`, `delivery_id`, `data`, and `fault_injected` (the simulator's
+per-reading fault labels, used by the ETL quality report).
 
 ## Setup
 
@@ -120,6 +121,69 @@ python3 src/streaming.py \
 
 Spark Structured Streaming requires Java. The Spark Kafka connector matching
 the installed PySpark version is resolved from Maven when the Spark job starts.
+
+## Master data, raw storage, and historical backfill
+
+The MySQL seed defines the 20 simulated devices, their locations, per-device
+physical plausibility bounds, and cold-chain operating thresholds. Apply it to
+the `hospital_master` database before running the batch ETL:
+
+```bash
+mysql -h localhost -u hospital -p hospital_master < mysql/init/001_master.sql
+```
+
+The MongoDB sink consumes both `hospital.readings` and `hospital.alerts`. It
+stores every unique MQTT-to-Kafka Delivery in `raw_deliveries` and alert event
+in `raw_alerts`; duplicate deliveries are retained because their `delivery_id`
+is distinct, while repeated Kafka delivery of the same record is idempotent.
+Start it after Kafka and MongoDB are available:
+
+```bash
+python3 -m src.mongodb_sink \
+  --kafka-bootstrap-servers localhost:9092
+```
+
+The seven-day backfill writes deterministic, minute-resolution sensor
+Deliveries to MongoDB. Fault rates can be configured with
+`FAULT_RATE_MISSING`, `FAULT_RATE_OUT_OF_RANGE`, and `FAULT_RATE_DUPLICATE`;
+`BACKFILL_SEED` and `BACKFILL_END_TIME` make a run reproducible.
+
+```bash
+python3 -m src.backfill --days 7
+```
+
+## Warehouse and scheduled batch ETL
+
+Create the PostgreSQL `warehouse` database, then apply the star-schema DDL:
+
+```bash
+psql -h localhost -U warehouse -d warehouse -f sql/postgres_init.sql
+```
+
+The Pandas ETL reads the seven-day window from MongoDB and master data from
+MySQL. It validates readings against device-specific plausibility bounds,
+deduplicates by `event_id`, and reports injected-versus-caught null,
+out-of-range, and duplicate faults. It loads hourly device facts, alert events,
+and per-fridge daily compliance facts into PostgreSQL. Connection settings are
+read from environment variables: `MYSQL_HOST`, `MYSQL_DATABASE`, `MYSQL_USER`,
+`MYSQL_PASSWORD`, `MONGO_URI` (or `MONGO_HOST`, `MONGO_PORT`, `MONGO_USER`,
+`MONGO_PASSWORD`, and `MONGO_DB`), `POSTGRES_HOST`, `POSTGRES_DB`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `REPORT_TIMEZONE` (default
+`Asia/Jakarta`).
+The query in `sql/queries/cold_chain_violations.sql` ranks locations, fridges,
+and hours by distinct excursion episode over the latest seven days.
+
+Run one ETL interval manually with:
+
+```bash
+python3 -c 'from src.etl import run_etl; run_etl()'
+```
+
+Airflow's `hospital_cold_chain_etl` DAG runs the same ETL every five minutes.
+Build the Airflow image from the repository root with `airflow/Dockerfile` and
+provide the same database environment variables to its scheduler and worker.
+The DAG disables historical scheduler catchup; the explicit backfill populates
+the seven-day historical window.
 
 ## Tests
 

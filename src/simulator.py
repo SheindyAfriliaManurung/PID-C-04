@@ -116,6 +116,7 @@ class HospitalSimulator:
     ) -> dict[str, Any]:
         event_time = timestamp or datetime.now(timezone.utc)
         event_id = str(uuid.uuid4())
+        injected_faults: list[str] = []
 
         if device.device_type == "room":
             data = {
@@ -126,6 +127,7 @@ class HospitalSimulator:
             if self.rng.random() < self.fault_rates.null_temp_c:
                 data["temp_c"] = None
                 self.recorded_fault_counts.null_temp_c += 1
+                injected_faults.append("null_temp_c")
         elif device.device_type == "medicine_fridge":
             data = {
                 "temp_c": round(self.rng.uniform(2.0, 8.0), 2),
@@ -134,9 +136,11 @@ class HospitalSimulator:
             if self.rng.random() < self.fault_rates.null_temp_c:
                 data["temp_c"] = None
                 self.recorded_fault_counts.null_temp_c += 1
+                injected_faults.append("null_temp_c")
             elif self.rng.random() < self.fault_rates.implausible_temp_c:
                 data["temp_c"] = -40.0
                 self.recorded_fault_counts.implausible_temp_c += 1
+                injected_faults.append("implausible_temp_c")
         else:
             data = {
                 "load_pct": round(self.rng.uniform(10.0, 79.0), 2),
@@ -152,6 +156,7 @@ class HospitalSimulator:
             "event_id": event_id,
             "delivery_id": str(uuid.uuid4()),
             "data": data,
+            "fault_injected": injected_faults,
         }
         return payload
 
@@ -164,6 +169,7 @@ class HospitalSimulator:
         deliveries = [payload]
 
         if self.rng.random() < self.fault_rates.duplicate:
+            payload["fault_injected"].append("duplicate_delivery")
             deliveries.append(self.make_duplicate(payload))
 
         return deliveries
