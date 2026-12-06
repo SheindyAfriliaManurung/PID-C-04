@@ -260,3 +260,70 @@ berasal dari ETL ke `fact_cold_chain_daily`. Untuk mengisinya setelah stack naik
 
     docker compose run --rm mongodb-sink python -m src.backfill --days 7
     docker compose exec -T airflow python -c 'from src.etl import run_etl; run_etl()'
+
+## Menjalankan dari nol dan mereset
+
+Urutan dari kondisi bersih (Git Bash di Windows):
+
+    docker compose up -d --build
+    docker compose ps -a
+    docker compose run --rm mongodb-sink python -m src.backfill --days 7
+    docker compose exec -T airflow python -c 'from src.etl import run_etl; run_etl()'
+
+Dashboard real-time terisi beberapa menit setelah stack naik. Dashboard historis
+kosong sampai backfill dan ETL dijalankan. ETL membaca jendela tujuh hari terakhir
+dari waktu ETL dijalankan, jadi jalankan backfill dan ETL dekat waktu presentasi.
+
+Berhenti dan lanjut lagi tanpa kehilangan data:
+
+    docker compose stop
+    docker compose start
+
+Reset total. PERINGATAN: perintah ini menghapus semua data lokal (volume MongoDB,
+MySQL, PostgreSQL, Grafana, dan Airflow):
+
+    docker compose down -v
+
+Tidak ada kredensial pribadi di repositori. Login bawaan adalah `admin` / `admin`
+dan password database sama dengan nama user. File `.env` bersifat lokal dan tidak
+boleh di-commit.
+
+### Port bentrok
+
+Bila port bawaan dipakai program lain, buat file `.env` di root proyek, misalnya:
+
+    DASHBOARD_PORT=3001
+    AIRFLOW_PORT=8085
+
+Lalu buka Grafana di http://localhost:3001 dan Airflow di http://localhost:8085.
+Variabel lain: `MQTT_PORT`, `KAFKA_PORT`, `MONGO_PORT`, `MYSQL_PORT`, `POSTGRES_PORT`.
+
+## Uji alert cold-chain
+
+Simulator hanya menghasilkan suhu lemari 2-8 C, jadi alert tidak muncul sendiri.
+Skrip `scripts/alert_probe.py` mengirim pembacaan buatan ke FRIDGE-001. Hentikan
+simulator dulu agar tidak menimpa lemari uji, lalu jalankan di Git Bash:
+
+    docker compose stop simulator
+    MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps \
+      -v "$(pwd)/scripts:/app/scripts:ro" \
+      simulator python scripts/alert_probe.py --minutes 8
+
+Warning muncul setelah lebih dari 5 menit di atas 8 C dan Critical setelah lebih
+dari 30 menit. Kirim `--temp 5.0` untuk menguji recovery. Nyalakan simulator lagi
+dengan `docker compose start simulator`. Hasil validasi ada di
+`docs/hasil-validasi.md` dan `docs/hasil-tes.txt`.
+
+## Persyaratan lingkungan dan pemecahan masalah
+
+- Build pertama tanpa cache bisa memakan sekitar 15 menit (diukur di GitHub
+  Codespaces). Build berikutnya jauh lebih cepat karena layer image di-cache.
+- Stack membutuhkan sekitar 7 GB RAM untuk Docker. Bila Spark atau service lain
+  berhenti dengan kode 137, memori kemungkinan kurang.
+- Bila memakai Codespaces atau VS Code remote, buka Grafana dan Airflow lewat tab
+  Ports, bukan langsung lewat localhost di browser laptop.
+- Bila muncul `port is already allocated`, atur port lain lewat `.env`, misalnya
+  `MYSQL_PORT=3307` atau `AIRFLOW_PORT=8085`, lalu jalankan `docker compose up -d`.
+- Bila folder atau lingkungan pernah menjalankan versi lama proyek, muncul peringatan
+  orphan containers. Bersihkan dengan `docker compose down -v --remove-orphans`.
+  PERINGATAN: perintah ini menghapus semua data lokal proyek.
