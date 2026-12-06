@@ -1,0 +1,55 @@
+ Container projek-akhir-pid-simulator-run-7b7f95d95373 Creating 
+ Container projek-akhir-pid-simulator-run-7b7f95d95373 Created 
+test_forwards_original_delivery_and_identity_to_kafka (test_bridge.MqttKafkaBridgeTest.test_forwards_original_delivery_and_identity_to_kafka) ... ok
+test_rejects_payload_without_logical_event_identity (test_bridge.MqttKafkaBridgeTest.test_rejects_payload_without_logical_event_identity) ... ok
+test_compliance_boundaries_are_inclusive_and_record_recovery (test_excursions.FridgeExcursionDetectorTest.test_compliance_boundaries_are_inclusive_and_record_recovery) ... ok
+test_critical_escalates_once_after_more_than_thirty_observed_minutes (test_excursions.FridgeExcursionDetectorTest.test_critical_escalates_once_after_more_than_thirty_observed_minutes) ... ok
+test_implausible_temperature_is_ignored_but_9_5_remains_an_excursion (test_excursions.FridgeExcursionDetectorTest.test_implausible_temperature_is_ignored_but_9_5_remains_an_excursion) ... ok
+test_long_observation_gap_does_not_count_as_excursion_duration (test_excursions.FridgeExcursionDetectorTest.test_long_observation_gap_does_not_count_as_excursion_duration) ... ok
+test_open_episode_state_survives_detector_restart (test_excursions.FridgeExcursionDetectorTest.test_open_episode_state_survives_detector_restart) ... ok
+test_threshold_crossed_on_valid_recovery_emits_warning_before_recovery (test_excursions.FridgeExcursionDetectorTest.test_threshold_crossed_on_valid_recovery_emits_warning_before_recovery) ... ok
+test_valid_reading_after_long_gap_recovers_without_counting_gap (test_excursions.FridgeExcursionDetectorTest.test_valid_reading_after_long_gap_recovers_without_counting_gap) ... ok
+test_warning_starts_only_after_more_than_five_observed_minutes (test_excursions.FridgeExcursionDetectorTest.test_warning_starts_only_after_more_than_five_observed_minutes) ... ok
+test_backfill_is_deterministic_and_marks_injected_faults (test_member2_data.DataQualityTest.test_backfill_is_deterministic_and_marks_injected_faults) ... ok
+test_daily_compliance_weights_observed_intervals_and_splits_large_gaps (test_member2_data.DataQualityTest.test_daily_compliance_weights_observed_intervals_and_splits_large_gaps) ... ok
+test_quality_rules_flag_missing_and_implausible_fridge_temperatures (test_member2_data.DataQualityTest.test_quality_rules_flag_missing_and_implausible_fridge_temperatures) ... ok
+test_build_devices_creates_exact_hospital_device_profile (test_simulator.HospitalSimulatorTest.test_build_devices_creates_exact_hospital_device_profile) ... ok
+test_configurable_fault_rates_record_null_implausible_and_duplicate_counts (test_simulator.HospitalSimulatorTest.test_configurable_fault_rates_record_null_implausible_and_duplicate_counts) ... ok
+test_duplicate_delivery_keeps_event_id_and_has_transmission_id (test_simulator.HospitalSimulatorTest.test_duplicate_delivery_keeps_event_id_and_has_transmission_id) ... ok
+test_duplicate_fault_can_return_original_and_duplicate_deliveries (test_simulator.HospitalSimulatorTest.test_duplicate_fault_can_return_original_and_duplicate_deliveries) ... ok
+test_generate_reading_has_required_payload_fields_and_logical_event_id (test_simulator.HospitalSimulatorTest.test_generate_reading_has_required_payload_fields_and_logical_event_id) ... ok
+test_mqtt_publish_uses_device_topic_and_json (test_simulator.HospitalSimulatorTest.test_mqtt_publish_uses_device_topic_and_json) ... ok
+test_active_device_state_survives_tracker_restart (test_streaming.AlertDeviceTrackerTest.test_active_device_state_survives_tracker_restart) ... ok
+test_counts_distinct_active_devices_and_applies_recovery (test_streaming.AlertDeviceTrackerTest.test_counts_distinct_active_devices_and_applies_recovery) ... ok
+test_ignores_stale_alert_update_after_a_newer_recovery (test_streaming.AlertDeviceTrackerTest.test_ignores_stale_alert_update_after_a_newer_recovery) ... ok
+test_publishes_kpi_as_a_persisted_kafka_record (test_streaming.AlertDeviceTrackerTest.test_publishes_kpi_as_a_persisted_kafka_record) ... ok
+test_publishes_warning_to_alerts_topic_using_kpi_compatible_contract (test_streaming.FridgeExcursionKafkaPublishingTest.test_publishes_warning_to_alerts_topic_using_kpi_compatible_contract) ... ok
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/06 04:06:56 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+test_aggregate_output_is_serialized_for_dashboard_topic (test_streaming.WindowedAggregationTest.test_aggregate_output_is_serialized_for_dashboard_topic) ... [Stage 0:>                                                          (0 + 1) / 1]                                                                                /usr/local/lib/python3.11/socket.py:789: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 33368), raddr=('127.0.0.1', 34267)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_cold_chain_alert_payload_is_accepted_by_kpi_stream (test_streaming.WindowedAggregationTest.test_cold_chain_alert_payload_is_accepted_by_kpi_stream) ... /usr/local/lib/python3.11/socket.py:789: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 35062), raddr=('127.0.0.1', 45301)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_fifteen_minute_window_combines_readings_in_same_location (test_streaming.WindowedAggregationTest.test_fifteen_minute_window_combines_readings_in_same_location) ... /usr/local/lib/python3.11/socket.py:789: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 51134), raddr=('127.0.0.1', 43249)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_kafka_reading_parser_preserves_logical_and_device_identity (test_streaming.WindowedAggregationTest.test_kafka_reading_parser_preserves_logical_and_device_identity) ... /usr/local/lib/python3.11/socket.py:789: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 51128), raddr=('127.0.0.1', 38799)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_one_minute_window_deduplicates_logical_readings (test_streaming.WindowedAggregationTest.test_one_minute_window_deduplicates_logical_readings) ... /usr/local/lib/python3.11/socket.py:789: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 45524), raddr=('127.0.0.1', 46317)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_structured_stream_aggregation_keeps_streaming_mode (test_streaming.WindowedAggregationTest.test_structured_stream_aggregation_keeps_streaming_mode) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 10.038s
+
+OK
