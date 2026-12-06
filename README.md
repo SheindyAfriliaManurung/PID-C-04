@@ -313,3 +313,17 @@ Warning muncul setelah lebih dari 5 menit di atas 8 C dan Critical setelah lebih
 dari 30 menit. Kirim `--temp 5.0` untuk menguji recovery. Nyalakan simulator lagi
 dengan `docker compose start simulator`. Hasil validasi ada di
 `docs/hasil-validasi.md` dan `docs/hasil-tes.txt`.
+
+## Persyaratan lingkungan dan pemecahan masalah
+
+- Build pertama tanpa cache bisa memakan sekitar 15 menit (diukur di GitHub
+  Codespaces). Build berikutnya jauh lebih cepat karena layer image di-cache.
+- Stack membutuhkan sekitar 7 GB RAM untuk Docker. Bila Spark atau service lain
+  berhenti dengan kode 137, memori kemungkinan kurang.
+- Bila memakai Codespaces atau VS Code remote, buka Grafana dan Airflow lewat tab
+  Ports, bukan langsung lewat localhost di browser laptop.
+- Bila muncul `port is already allocated`, atur port lain lewat `.env`, misalnya
+  `MYSQL_PORT=3307` atau `AIRFLOW_PORT=8085`, lalu jalankan `docker compose up -d`.
+- Bila folder atau lingkungan pernah menjalankan versi lama proyek, muncul peringatan
+  orphan containers. Bersihkan dengan `docker compose down -v --remove-orphans`.
+  PERINGATAN: perintah ini menghapus semua data lokal proyek.
