@@ -228,6 +228,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+logger = logging.getLogger(__name__)
+
+
 def main() -> None:
     args = parse_args()
     if args.days is not None:
