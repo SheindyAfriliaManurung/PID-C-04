@@ -1,0 +1,62 @@
+{
+  "uid": "hospital-historis",
+  "title": "Analisis Historis Cold-Chain",
+  "tags": ["hospital", "cold-chain"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": { "from": "now-8d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Ringkasan kepatuhan per lemari pendingin (periode terpilih)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT device_id AS lemari, location_id AS lokasi, ROUND(100.0*SUM(compliant_seconds)/NULLIF(SUM(observed_seconds),0),2) AS kepatuhan_pct, ROUND(SUM(observed_seconds)/3600.0,1) AS jam_teramati, SUM(excursion_count) AS excursion FROM fact_cold_chain_daily WHERE $__timeFilter(report_date::timestamp) GROUP BY 1,2 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Kepatuhan harian per lemari (% dari waktu teramati)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT report_date::timestamp AS time, device_id AS metric, compliance_pct AS value FROM fact_cold_chain_daily WHERE $__timeFilter(report_date::timestamp) ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Detail harian: durasi teramati, waktu tidak teramati (bukan patuh), dan excursion",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 19 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT report_date::text AS tanggal, device_id AS lemari, compliance_pct AS kepatuhan_pct, ROUND(observed_seconds/3600.0,1) AS jam_teramati, GREATEST(0, ROUND((86400-observed_seconds)/3600.0,1)) AS jam_tidak_teramati, excursion_count AS excursion FROM fact_cold_chain_daily WHERE $__timeFilter(report_date::timestamp) ORDER BY report_date DESC, device_id"
+        }
+      ]
+    }
+  ]
+}
