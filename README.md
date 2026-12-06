@@ -239,3 +239,24 @@ antarmuka Airflow setelah MongoDB berisi data.
 
 Data database, checkpoint Spark, dan log Airflow bersifat lokal dan tidak
 di-commit ke repository.
+
+## Dashboard Grafana
+
+Setelah `docker compose up -d`, buka http://localhost:3000 (login bawaan
+`admin` / `admin`). Data source PostgreSQL `Warehouse` dan dua dashboard di folder
+**Hospital** dimuat otomatis dari `grafana/`:
+
+- **Monitoring Real-Time Rumah Sakit** (`/d/hospital-realtime`, segar tiap 5 detik):
+  suhu terakhir ruang kritis dan lemari pendingin, status UPS, jumlah perangkat
+  dalam alert, alert Warning/Critical terbaru, serta agregat 1 dan 15 menit per lokasi.
+- **Analisis Historis Cold-Chain** (`/d/hospital-historis`): kepatuhan harian,
+  durasi teramati, waktu tidak teramati, dan jumlah excursion per lemari
+  pendingin selama tujuh hari. Persentase kepatuhan dihitung hanya dari waktu
+  yang teramati, jadi celah pengamatan tidak dihitung sebagai waktu patuh.
+
+Data real-time disalin dari Kafka ke tabel `realtime_latest`, `realtime_alert`,
+dan `realtime_aggregate` di PostgreSQL oleh service `realtime-sink`. Data historis
+berasal dari ETL ke `fact_cold_chain_daily`. Untuk mengisinya setelah stack naik:
+
+    docker compose run --rm mongodb-sink python -m src.backfill --days 7
+    docker compose exec -T airflow python -c 'from src.etl import run_etl; run_etl()'

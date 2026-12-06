@@ -1,0 +1,104 @@
+{
+  "uid": "hospital-realtime",
+  "title": "Monitoring Real-Time Rumah Sakit",
+  "tags": ["hospital", "realtime"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Perangkat dalam alert",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS jumlah FROM (SELECT DISTINCT ON (device_id) device_id, active FROM realtime_alert ORDER BY device_id, alert_ts DESC) t WHERE active" } ]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Lemari di luar 2-8 C",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS jumlah FROM realtime_latest WHERE device_type = 'medicine_fridge' AND (temp_c < 2 OR temp_c > 8)" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "UPS sedang pakai baterai",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS jumlah FROM realtime_latest WHERE device_type = 'ups' AND on_battery" } ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Perangkat terpantau",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS jumlah FROM realtime_latest" } ]
+    },
+    {
+      "id": 5, "type": "table", "title": "Suhu terakhir lemari pendingin (patuh 2-8 C)",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": {
+        "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 2 }, { "color": "red", "value": 8.0001 } ] } },
+        "overrides": [ { "matcher": { "id": "byName", "options": "suhu_c" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "unit", "value": "celsius" } ] } ]
+      },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT device_id AS lemari, location_id AS lokasi, temp_c AS suhu_c, door_open AS pintu_terbuka, reading_ts AS update_terakhir FROM realtime_latest WHERE device_type = 'medicine_fridge' ORDER BY 1" } ]
+    },
+    {
+      "id": 6, "type": "table", "title": "Status UPS (beban, baterai, pakai baterai)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [ { "matcher": { "id": "byName", "options": "baterai_pct" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 30 }, { "color": "green", "value": 60 } ] } } ] } ]
+      },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT device_id AS ups, location_id AS panel, load_pct AS beban_pct, battery_pct AS baterai_pct, on_battery AS pakai_baterai, reading_ts AS update_terakhir FROM realtime_latest WHERE device_type = 'ups' ORDER BY 1" } ]
+    },
+    {
+      "id": 7, "type": "table", "title": "Suhu terakhir ruang kritis",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT device_id AS ruang, location_id AS lokasi, temp_c AS suhu_c, humidity_pct AS kelembapan_pct, reading_ts AS update_terakhir FROM realtime_latest WHERE device_type = 'room' ORDER BY 1" } ]
+    },
+    {
+      "id": 8, "type": "table", "title": "Alert Warning dan Critical terbaru",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT alert_ts AS waktu, device_id AS lemari, location_id AS lokasi, severity, active AS aktif, ROUND((episode_duration_seconds/60.0)::numeric,1) AS durasi_menit, temperature_c AS suhu_c FROM realtime_alert ORDER BY alert_ts DESC LIMIT 20" } ]
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Suhu rata-rata ruang per lokasi (agregat 1 menit)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 22 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "fieldConfig": { "defaults": { "unit": "celsius" }, "overrides": [] },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT window_start AS time, location_id AS metric, room_temp_avg_c AS value FROM realtime_aggregate WHERE window_minutes = 1 AND room_temp_avg_c IS NOT NULL AND $__timeFilter(window_start) ORDER BY 1" } ]
+    },
+    {
+      "id": 10, "type": "table", "title": "Agregat 1 menit per lokasi (terbaru)",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 31 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT window_start AS mulai, location_id AS lokasi, reading_count AS jumlah_data, ROUND(room_temp_avg_c::numeric,2) AS suhu_rata2_c, ups_on_battery_reading_count AS ups_baterai FROM realtime_aggregate WHERE window_minutes = 1 ORDER BY window_start DESC, location_id LIMIT 24" } ]
+    },
+    {
+      "id": 11, "type": "table", "title": "Agregat 15 menit per lokasi (terbaru)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 31 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" },
+      "targets": [ { "refId": "A", "datasource": { "type": "grafana-postgresql-datasource", "uid": "warehouse-pg" }, "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT window_start AS mulai, location_id AS lokasi, reading_count AS jumlah_data, ROUND(room_temp_avg_c::numeric,2) AS suhu_rata2_c, ups_on_battery_reading_count AS ups_baterai FROM realtime_aggregate WHERE window_minutes = 15 ORDER BY window_start DESC, location_id LIMIT 24" } ]
+    }
+  ]
+}
