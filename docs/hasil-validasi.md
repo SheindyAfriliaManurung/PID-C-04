@@ -24,3 +24,13 @@
 - Warning tercatat 06:15:46,6 dengan durasi 300,034 detik (jeda tidak dihitung, jam dinding sekitar 12 menit)
 - Recovery tercatat 06:16:43,6 dengan durasi 356,384 detik, episode_id sama (episode tidak dimulai ulang)
 - Tidak ada Critical karena durasi teramati hanya sekitar 356 detik
+
+## Cold-chain harian dan keterbatasan (FRIDGE-001, 2026-12-06)
+- fact_cold_chain_daily: observed 46.170 detik, compliant 43.263 detik, kepatuhan 93,70%, excursion_count 3, estimasi 48 menit
+- Waktu penyimpangan batch (2.907 detik) sama dengan jumlah durasi dua episode stream (2.550,601 + 356,384 = 2.906,985 detik)
+- Definisi berbeda: stream memakai satu episode_id yang bertahan melewati Observation-gap (2 episode); batch memecah excursion di jeda lebih dari 5 menit (3 excursion)
+- Simulator live dan backfill hanya menghasilkan suhu lemari 2-8 C, sehingga penyimpangan hanya berasal dari probe buatan (scripts/alert_probe.py)
+- ETL membaca jendela 7 hari yang bergeser dari waktu ETL berjalan, bukan seluruh isi MongoDB
+- fact_quality_report menumpuk 3 baris baru tiap putaran ETL; angka laporan memakai satu putaran saja
+- Tes otomatis belum mencakup realtime_sink.py; Observation-gap end-to-end diuji manual
+- Airflow memakai SQLite dan SequentialExecutor
